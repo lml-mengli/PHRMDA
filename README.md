@@ -16,4 +16,4 @@ experiments were conducted on three publicly available datasets, including MDAD[
 
 
 ## Training and Evaluation
-To run the model with 10-fold cross-validation, execute: python main.py
+Run the model: python main.py
