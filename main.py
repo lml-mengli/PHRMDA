@@ -98,10 +98,7 @@ if __name__ == '__main__':
         )
     # 分割数据集
     train_data, val_data, test_data = transform(data)
-    print(train_data)
-    print(val_data)
-    print(test_data )
-
+ 
     data = data.to(device)
     train_data = train_data.to(device)
     test_data = test_data.to(device)
@@ -124,7 +121,7 @@ if __name__ == '__main__':
     temp_drug_cir_np = temp_drug_cir.detach().cpu().numpy()
     np.save("./MDAD/MDAD_train_adj.npy", temp_drug_cir_np)
 
-    het_mat = construct_het_mat(temp_drug_cir_np, m_sim, d_sim)  #!!!!  构建异构图
+    het_mat = construct_het_mat(temp_drug_cir_np, m_sim, d_sim)
     adj_mat = construct_adj_mat(temp_drug_cir_np)
 
     edge_idx_device = torch.tensor(np.where(adj_mat == 1), dtype=torch.long, device=device)
@@ -169,16 +166,16 @@ if __name__ == '__main__':
         loss.backward()
         optimizer.step()
 
-        val_edges = test_data["micro", "cause", "drug"].edge_label_index
+        val_edges = val_data["micro", "cause", "drug"].edge_label_index
 
         model.eval()
         with torch.no_grad():
-            out1, _ = model(test_data, het_mat_device, edge_idx_device, norm_adj_mat, val_edges)
-            out = model.decode(out1, test_data["micro", "cause", "drug"].edge_label_index).view(-1).sigmoid()
+            out1, _ = model(val_data, het_mat_device, edge_idx_device, norm_adj_mat, val_edges)
+            out = model.decode(out1, val_data["micro", "cause", "drug"].edge_label_index).view(-1).sigmoid()
             out = out.cpu().detach().numpy()
 
             pred = (np.array(out) > 0.5).astype(int)
-            true = test_data["micro", "cause", "drug"].edge_label.cpu().detach().numpy()
+            true = val_data["micro", "cause", "drug"].edge_label.cpu().detach().numpy()
             auroc = roc_auc_score(true, out)
             auprc = average_precision_score(true, out)
             acc = accuracy_score(true, pred)
@@ -197,14 +194,34 @@ if __name__ == '__main__':
 
 
 
-            print(f'Epoch: {epoch:03d}, Loss: {loss:.4f}, Val:Auc = {auroc:.4f}, Test:Auc = {auroc:.4f},  Aupr = ',
+            print(f'Epoch: {epoch:03d}, Loss: {loss:.4f}, Val:Auc = {auroc:.4f}, Aupr = ',
                   metrics[1], '\t  f1_score = ', metrics[2],
                   '\t  Accuracy = ', metrics[3], '\t  Recall = ', metrics[4], '\t  Specificity = ', metrics[5],
                   '\t  Precision = ', metrics[6], '\t  Mcc = ', metrics[7])  # , Val:Auc = {val_auc:.4f}
 
-    print(f'Final Test:{final_test_auc:.4f}')
-    print('\nIndependent Test Set：max_Auc = ', metrics_max[0], '\t  Aupr = ', metrics_max[1], '\t  f1_score = ',
-      metrics_max[2],
-      '\t  Accuracy = ', metrics_max[3], '\t  Recall = ', metrics_max[4], '\t  Specificity = ', metrics_max[5],
-      '\t  Precision = ', metrics_max[6], '\t  Mcc = ', metrics_max[7])
+    model.load_state_dict(torch.load("./MDAD/MDAD_GCN_model.pt", map_location=device))
+    model.eval()
+    with torch.no_grad():
+        test_edges = test_data["micro", "cause", "drug"].edge_label_index
+        out1, _ = model(test_data, het_mat_device, edge_idx_device, norm_adj_mat, test_edges)
+        out = model.decode(out1, test_data["micro", "cause", "drug"].edge_label_index).view(-1).sigmoid()
+        out = out.cpu().detach().numpy()
 
+        pred = (np.array(out) > 0.5).astype(int)
+        true = test_data["micro", "cause", "drug"].edge_label.cpu().detach().numpy()
+        auroc = roc_auc_score(true, out)
+        auprc = average_precision_score(true, out)
+        acc = accuracy_score(true, pred)
+        f1 = f1_score(true, pred)
+        recall = recall_score(true, pred)
+        precision = precision_score(true, pred)
+        tn, fp, fn, tp = confusion_matrix(true, pred).ravel()
+        specificity = tn / (tn + fp + 1e-6)
+        mcc = matthews_corrcoef(true, pred)
+        metrics = [auroc, auprc, f1, acc, recall, specificity, precision, mcc]
+
+    print(f'Final Test:{auroc:.4f}')
+    print(f'\nIndependent Test Set: Auc = {auroc:.4f},  Aupr = ',
+          metrics[1], '\t  f1_score = ', metrics[2],
+          '\t  Accuracy = ', metrics[3], '\t  Recall = ', metrics[4], '\t  Specificity = ', metrics[5],
+          '\t  Precision = ', metrics[6], '\t  Mcc = ', metrics[7])
