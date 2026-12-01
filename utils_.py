@@ -509,7 +509,7 @@ def AMCLoss_v2(features,n_views,temp=0.1):
 
     # mask
     labels = torch.arange(bsz).repeat(n_views).to(device)
-    # labels = torch.arange(bsz, device=device).repeat_interleave(n_views)
+    
     mask = (labels.unsqueeze(0) == labels.unsqueeze(1)).float()
 
     # remove self
